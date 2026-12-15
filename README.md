@@ -10,16 +10,16 @@ This code performs numerical calculations for the paper:
        Nguyen Quang Hung, and Vladimir A. Osipov.
 
 
-Compile:
+To compile the source code:
     gfortran -O3 main_varex.f  -o a.exe
 
-Usage:
+To read its usage:
    ./a.exe
 
-Run:
+To run the program:
    ./a.exe ivf=0 m=0 nmax=11 eps1=3.8 eps2=1.0 d=0.646 eps=16.8 mur=0.35
    
-Herein 
+Explaining the arguments:
    
    ivf=0         define the potential function, e.g.:
                  + ivf=0: V=V_eh
