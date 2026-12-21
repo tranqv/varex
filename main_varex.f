@@ -28,13 +28,13 @@
 !     2. To read its usage:
 !           ./a.exe 
 !
-!     3. To run serially (with single thread):
+!     3. To run in serial (with single thread):
 !           OMP_NUM_THREADS=1 ./a.exe ivf=0 m=0 nmax=11 eps1=4.5 eps2=4.5 cname="wse2"
 !
-!        To run parallelly with 2 threads:
+!        To run in parallel with 2 threads:
 !           OMP_NUM_THREADS=2 ./a.exe ivf=0 m=0 nmax=11 eps1=4.5 eps2=4.5 cname="wse2"
 ! 
-!        To run parallelly with full threads:
+!        To run in parallel with full threads:
 !           ./a.exe m=0 nmax=15 ivf=0 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
 !           ./a.exe m=1 nmax=15 ivf=0 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
 !           ./a.exe m=0 nmax=15 ivf=1 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
