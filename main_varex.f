@@ -2,7 +2,7 @@
 ! 
 !     VARIATIONAL RYDBERG EXCITON MODEL (VAREX) CODES
 ! 
-!     This code performs numerical calculations for the paper:
+!     This code performs all numerical calculations for the paper:
 !        Variational Approach to Model for Rydberg Excitons
 !        in Atomically Thin Semiconductors
 !     by 
@@ -14,28 +14,31 @@
 !        +  using the gfortran compiler, we perform one of 
 !           the following commands: 
 ! 
-!           gfortran -O3 main_varex.f  -o a.exe 
-!           gfortran -O3 -march=native  main_varex.f  -o a.exe 
-!           gfortran -O3 -march=native  main_varex.f -Wunused -o a.exe
+!           gfortran -O3 -fopenmp                main_varex.f -o a.exe 
+!           gfortran -O3 -fopenmp -march=native  main_varex.f -o a.exe 
 ! 
 !        +  using the ifort compiler, we perform one of 
 !           the following commands: 
 ! 
-!           ifort  -O3 main_varex.f -o a.exe 
-!           ifort  -O3 -xHost  main_varex.f -o a.exe 
+!           ifort -O3 -qopenmp         main_varex.f -o a.exe 
+!           ifort -O3 -qopenmp -xHost  main_varex.f -o a.exe 
 ! 
 !        Then, we should have "a.exe" the executable program.
+!
+!     2. To read its usage:
+!           ./a.exe 
+!
+!     3. To run serially (with single thread):
+!           OMP_NUM_THREADS=1 ./a.exe ivf=0 m=0 nmax=11 eps1=4.5 eps2=4.5 cname="wse2"
+!
+!        To run parallelly with 2 threads:
+!           OMP_NUM_THREADS=2 ./a.exe ivf=0 m=0 nmax=11 eps1=4.5 eps2=4.5 cname="wse2"
 ! 
-!     2. To read its usage, run the command 
-! 
-!        ./a.exe 
-! 
-!     3. To execute the program, run, e.g.:
-! 
-!        ./a.exe m=0 nmax=15 ivf=0 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
-!        ./a.exe m=1 nmax=15 ivf=0 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
-!        ./a.exe m=0 nmax=15 ivf=1 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
-!        ./a.exe m=1 nmax=15 ivf=1 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
+!        To run parallelly with full threads:
+!           ./a.exe m=0 nmax=15 ivf=0 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
+!           ./a.exe m=1 nmax=15 ivf=0 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
+!           ./a.exe m=0 nmax=15 ivf=1 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
+!           ./a.exe m=1 nmax=15 ivf=1 eps1=4.5 eps2=4.5 d=0.7 eps=15.3 mur=0.2
 !       
 !     +  We explain arguments in the following command (basic mode):
 !       
@@ -83,7 +86,9 @@
 !     command line running this propgram. Then the output file
 !     name will be changed accordingly, e.g., "my_case_output_v0_m0.txt".   
 !-----
+!
       program main_varex
+!
       use iso_fortran_env, only: 
      $   qp=>real128, 
      $   dp=>real64, 
@@ -213,6 +218,7 @@
       gamt = 3.0_wp  
       lambda_l = 1.0e-4_wp
       lambda_u = 20 
+!
       if ( command_argument_count() .lt. 1 ) then 
          call usage 
          STOP 
@@ -230,31 +236,45 @@
      $   '_v'//trim(chv)//
      $   '_m'//trim(chm)
       fileout = chtag//'.txt'
+      open ( 
+     $   newunit=io, file=fileout, action='write')
+!
       call evaltime ( 0, tim )
+!
       call entry_to_define_grid 
+!
       if ( ivf .eq. 0 ) then 
          call prob_cocam_setup_veh  
          chvname = 'V_eh' 
       endif
+! 
       if ( ivf .eq. 1 ) then 
          call prob_cocam_setup_vrk  
          chvname = 'V_RK' 
       endif
+!
       if ( flag_fobj ) 
      $   call entry_to_check_rnm_hr_rnm_vs_lambda
+!
       if ( flag_b ) 
      $   call entry_to_check_the_def_of_dnm_eq5
+! 
       if ( flag_ord ) 
      $   call entry_to_check_the_acc_of_integral_for_m_n_fixed
+!
       if ( .not. flag_enm ) goto 500 
+! 
       allocate ( 
      $   anm(nmax), bnm(nmax), cnm(nmax), cnmd1(nmax), 
      $   dnm(nmax), ddnm(nmax), enm(nmax),
      $   nnm(nmax), snm(nmax), rnm(nmax) )
+!
       write(*,'(/,A,/)')
      $   'Compute E_nm and a_nm numerically '//
      $   'using Optimization Method (OM):'
+!
       call evaltime ( 0, t1 )
+!
       m_param = m_inp 
       do j = m_inp+1, nmax
          n_param = j
@@ -267,9 +287,14 @@
      $        m_param, n_param, lamb_opt, r ) 
          rnm(j) = sqrt( dot_product( abs(dw)**2, rw ) * dt )
       enddo 
+!
       call evaltime ( 1, t1 )
+!
+!     Check the accuracy of integral approximation for m,n varied:
       if ( flag_ord ) 
      $   call entry_to_check_the_acc_of_integral_for_m_n_varied
+!
+!
       write( *,
      $   '(/,6("# ",a20,1x,f12.6,1x,a,/),"# ",a20,1x,i12,1x,a,/,'//
      $        '"# ",a20,1x,a12,1x,a/)' ) 
@@ -288,21 +313,26 @@
      $   'm =', m_inp, 
      $      '[base index of E_nm, for m+1 <= n <= nmax]',
      $   'V =', trim(chvname), '[potential function]' 
+!
        write(*, '("# ", a3, 2(1x,a12), 4(1x,a10))') 
      $    'n', 'E_nm (OM)', 'r_nm', 'a_nm', '2d/a_nm', 'C_nm', "C'_nm" 
       do j = m_inp+1, nmax
          write(*, '(i5, 2(1x,f12.5), 2(1x,f10.6), 2(1x,a10))') 
      $      j, enm(j), rnm(j), anm(j), bnm(j), '???', '???'
       enddo 
+!
       write(*,'(/,"Elapsed Time:",1x,1pe12.5,1x,"(sec)",/)') t1
+!
       if ( flag_ortho ) 
      $   call entry_to_check_the_ortho_of_rnm
+!
       call entry_to_calculate_dnm
+!
       call entry_to_calculate_cnm_snm_nnm
+!
       if ( flag_dnm ) 
      $   call entry_to_compare_diff_methods_for_dnm_ddnm
-      open ( 
-     $   newunit=io, file=fileout, action='write')
+!
       write( *,
      $   '(/,6("# ",a20,1x,f12.6,1x,a,/),"# ",a20,1x,i12,1x,a,/,'//
      $        '"# ",a20,1x,a12,1x,a/)' ) 
@@ -339,6 +369,7 @@
      $   'm =', m_inp, 
      $      '[base index of E_nm, for m+1 <= n <= nmax]',
      $   'V =', trim(chvname), '[potential function]' 
+!
       write(*, '("# ", a1, 2(1x,a12), 7(1x,a9))') 
      $   'n', 'E_nm (OM)', 'r_nm', 'a_nm', 
      $   'D_nm (4)', "D'_nm",
@@ -361,13 +392,22 @@
      $         cnm(j), cnmd1(j),
      $         snm(j), nnm(j)  
       enddo 
-      close(io) 
+!
+ 500  continue  
+!
+      call evaltime ( 1, tim )
+!
+      write(*,
+     $   '(/,"Total Elapsed Time:",1x,1pe12.5,1x,"(sec)")') 
+     $   tim
+      write(io,
+     %   '(/,"Total Elapsed Time:",1x,1pe12.5,1x,"(sec)")') 
+     $   tim
+!
       write(*,'(/,A)') 
      $   'Check '//fileout
- 500  continue  
-      call evaltime ( 1, tim )
-      write(*,'(/,"Total Elapsed Time:",1x,1pe12.5,1x,"(sec)",/)') 
-     $   tim
+!
+      close(io) 
       call entry_to_clean_all_arrays 
       STOP 
 !----------------------------------------------------------------------
@@ -381,10 +421,9 @@
       implicit none 
       real(wp) ::
      $   kapa, coef 
+!
       kapa = kappa
-!     These options are good to try and see what's coming up 
-!     kapa = reps
-!     kapa = 1 
+!
       write(*,'(A,/)') 
      $   "Calculating Cnm and Cnm' from Dnm and Dnm'."
       coef = kapa / reps
@@ -392,16 +431,22 @@
          cnm(j)   = coef * ( 1 + dnm(j) ) 
          cnmd1(j) = coef * ddnm(j)  
       enddo 
+!
       write(*,'(A,/)') 
      $   "Calculating Nnm and Snm from Cnm and Cnm'."
+!
       a_kappa = ( 2 * (hbar2_over_2 / e2_over_eps0) )*(kapa/ rmur) 
+!
       do j = m_param+1, nmax
          n_param = j
          snm(j) =-cnmd1(j) * 2*rd / a_kappa 
          nnm(j) = cnm(j)**2 *( 1 + 2*snm(j)/(j-0.5_wp) )
       enddo 
+!
       if ( .not. flag_eq7 ) return 
+!
       r_kappa = ( rmur / kapa**2 ) * coef_r_kappa
+!
       write(*,102) 
      $   'n', '|E_nm| by Opt. Meth.', '|E_nm| by (4)&(7)', 
      $   'Abs. Diff', 
@@ -421,50 +466,70 @@
 !----------------------------------------------------------------------
       subroutine entry_to_check_rnm_hr_rnm_vs_lambda
       implicit none 
+!
       write(*,'(/,a,/)')
      $   'Check <Rnm H_r Rnm> vs lambda, for some m,n input' 
+!
       write(*,*) 'm, n =', m_inp, n_inp
+!
       dlamb = 1.0e-2_wp 
       nlamb = 1000
       lamb1 = 1
       lamb2 = 7
       dlamb = ( lamb2 - lamb1 )/( nlamb - 1) 
+!
       write(*,*) 'Lambda1, Lambda2 =', lamb1, lamb2 
       write(*,*) 'nLambda, dLambda =', nlamb, dlamb 
       write(*, '(/, "# ", A26, 2(2x,A26), /, 3(2x,A26) )')
      $   'Lambda_nm = lambda*(n-1/2)', 'lambda', 'f(lambda)',
      $   'Column_1', 'Column_2', 'Column_3'
+!
       write(ioe,'("# ", A26, 2(2x,A26) )')
      $   'Lambda_nm = lambda*(n-1/2)', 'lambda', 'f(lambda)'
+!
       do k = 1, nlamb
+! 
+!        Lambda = lamb_up = (n-1/2)*lamb_lc = (n-1/2)*lambda 
          lamb_uc = lamb1 + (k-1)*dlamb
          lamb_lc = lamb_uc / (n_inp - 0.5_wp)
+!
+!        E_mn(lamb_uc) =  
          flamb = f_quot ( m_inp, n_inp, lamb_lc )
+!
          write(ioe,'( 3(2x,e26.12) )') 
      $      lamb_uc, lamb_lc, flamb 
       enddo 
+!
       write(*,'(/,"Check fort.",i0,/)') ioe 
-!-----
+!
       m_param = m_inp
       n_param = n_inp 
+!
       call evaltime ( 0, t1 )
+!
       call opti_golden_search ( 
      $     lambda_l, lambda_u, tol, lamb_opt, enm_opt ) 
+!
       write(*,102) 
      $   'n', 'lambda_opt', 'a_nm=Lambda_opt', 'E_nm(a_nm)', 'r_nm'
       write(*,103) 
      $   n_param, lamb_opt, lamb_opt*(n-0.5_wp), enm_opt, -1.  
+!
       call evaltime ( 1, t1 )
       write(*,'("Elapsed Time:",1x,1pe12.5,1x,"(sec)",/)') t1
+!
       call evaltime ( 0, t1 )
+!
       dw = exciton_wave_r_nm ( 
      $     m_inp, n_inp, lamb_opt, r ) 
       rnm1 = sqrt( 
      $       dot_product( abs(dw)**2, rw ) * dt )
+!
       write(*,102) 
      $   'n', 'lambda_opt', 'a_nm=Lambda_opt', 'E_nm(a_nm)', 'r_nm'
       write(*,103) 
      $   n_inp, lamb_opt, lamb_opt*(n-0.5_wp), enm_opt, rnm1  
+!
       call evaltime ( 1, t1 )
       write(*,'("Elapsed Time:",1x,1pe12.5,1x,"(sec)",/)') t1
       return 
@@ -474,29 +539,40 @@
 !----------------------------------------------------------------------
       subroutine entry_to_check_the_def_of_dnm_eq5
       implicit none 
+      integer io 
+!
       write(*,'(/,a,/)')
      $   'Check the definition of Dnm, Eq. (5):'
+! 
       open(newunit=io, 
      $   file=chtag//'_dnm_vs_b.txt', action='write')
+!
       if ( allocated(dnm1 )) deallocate (dnm1 )
       if ( allocated(ddnm1)) deallocate (ddnm1)
       if ( allocated(dnm2 )) deallocate (dnm2 )
       if ( allocated(ddnm2)) deallocate (ddnm2)
       if ( allocated(dnm3 )) deallocate (dnm3 )
       if ( allocated(ddnm3)) deallocate (ddnm3)
+!
       allocate ( 
      $   dnm1(nb), ddnm1(nb), 
      $   dnm2(nb), ddnm2(nb), 
      $   dnm3(nb), ddnm3(nb) 
      $   )
+!
       call evaltime ( 0, t1 )
+!
       call calc_dnm_from_definition (
      $     m_inp, n_inp, dtx, dty, b_array, dnm1, ddnm1 )
+!
       call calc_dnm_from_definition_simplified (
      $     m_inp, n_inp, dtx, dty, b_array, dnm2, ddnm2 )
+!
       call calc_dnm_eq4 (  
      $     m_inp, n_inp, b_array, dnm3, ddnm3 )
+!
       call evaltime ( 1, t1 )
+!
       write(*, '( /,A7, 1x, A12, 2(1x, A18, 1x, A10) )') 
      $   'b', 'D_nm by def', 
      $   'D_nm (5) simp', 'Re. Diff',
@@ -505,6 +581,7 @@
      $   'b', 'D_nm by def', 
      $   'D_nm (5) simp', 'Res. Diff',
      $   'D_nm (4)', 'Re. Diff'
+!
       do k = 1, nb
          b = b_array(k)
          write(*, '( F7.3, 1x, F12.4, 2(1x, E18.7, 1x, e10.2) )') 
@@ -516,14 +593,17 @@
      $      dnm2(k), abs(dnm1(k)-dnm2(k))/abs(dnm1(k)),
      $      dnm3(k), abs(dnm1(k)-dnm3(k))/abs(dnm1(k))     
       enddo 
+!
       write(*, '( /,A7, 1x, A12, 2(1x, A18, 1x, A10) )') 
      $   'b', "D_nm' by def", 
      $   "D_nm'(5) simp", "Re. Diff",
      $   "D_nm'(4)", "Re. Diff"
+!
       write(io,'( "# ",A5, 1x, A12, 2(1x, A18, 1x, A10) )') 
      $   "b", "D_nm' by def", 
      $   "D_nm'(5) simp", "Re. Diff",
      $   "D_nm'(4)", "Re. Diff"
+!
       do k = 1, nb
          b = b_array(k)
          write(*, '( F7.3, 1x, F12.4, 2(1x, E18.7, 1x, e10.2) )') 
@@ -535,10 +615,13 @@
      $      ddnm2(k), abs(ddnm1(k)-ddnm2(k))/abs(ddnm1(k)),
      $      ddnm3(k), abs(ddnm1(k)-ddnm3(k))/abs(ddnm1(k))     
       enddo 
+!
       write(*,'(/,"Elapsed Time:",1x,1pe12.5,1x,"(sec)",/)') t1
+!
       close(io)
       write(*,'(A)') 
      $   'Check '// chtag//'_dnm_vs_b.txt'
+!
       if ( allocated(dnm1 )) deallocate (dnm1 )
       if ( allocated(ddnm1)) deallocate (ddnm1)
       if ( allocated(dnm2 )) deallocate (dnm2 )
@@ -550,22 +633,29 @@
 !----------------------------------------------------------------------
       subroutine entry_to_check_the_acc_of_integral_for_m_n_fixed
       implicit none 
+      integer io 
+!
       write(*,'(/,A,/)')  
      $   'Check accuracy of integral approximation for m,n fixed'
+!
       allocate ( 
      $   fq( nmax, nsteps ), lam_arr(nmax), 
      $   m_arr(nmax), n_arr(nmax) )
+!
       m_arr = m_inp
       n_arr = n_inp 
       do k = 1, nmax
          lam_arr(k) = 2.0_wp / k 
       enddo 
+!
       fnam1 = chtag//'_ord_n_fixed.txt'
       open ( newunit=io, 
      $       file=fnam1, status="replace", action='write')
       write(*,'(A)') 'Open '//fnam1
+!
       call check_conv_of_f_quot ( 
      $     m_arr, n_arr, dt0, nsteps, lam_arr, fq )
+!
       do j = 2, nsteps
          write(*,'('//trim(chnmax)//'e8.1)') 
      $      abs( fq(:,j) - fq(:,j-1) )  
@@ -578,20 +668,26 @@
 !----------------------------------------------------------------------
       subroutine entry_to_check_the_acc_of_integral_for_m_n_varied
       implicit none 
+      integer io 
+! 
       write(*,'(/,A)')  
      $   'Check the accuracy of integral approximation for m,n varied'
+!
       m_arr = m_inp 
       n_arr = n_inp 
       do k = m_inp+1, nmax
          n_arr(k) = k
          lam_arr(k) = anm(k) / (k - 0.5_wp)
       enddo 
+!
       fnam2 = chtag//'_ord_n_varied.txt'
       open ( newunit=io, 
      $       file=fnam2, status="replace", action='write')
       write(*,'(A)') 'Open '//fnam2
+!
       call check_conv_of_f_quot ( 
      $     m_arr, n_arr, dt0, nsteps, lam_arr, fq )
+!
       do j = 2, nsteps
          write(*,'('//trim(chnmax)//'e8.1)') 
      $      abs( fq(:,j) - fq(:,j-1) )  
@@ -605,25 +701,30 @@
 !----------------------------------------------------------------------
       subroutine entry_to_check_the_ortho_of_rnm
       implicit none 
+!
       j = m_inp+1
       n_param = j
       lamb_lc = anm(j) /( n_param - 0.5_wp)
       write(*,'(/, A45, i3, A3, 1x, e17.10, ":"/)') 
      $   "Check orthogonality of Rnm, for lambda(", j,") =", lamb_lc
       call check_ortho ( lamb_lc )
+!
       j = nmax
       n_param = j
       lamb_lc = anm(j) /( n_param - 0.5_wp)
       write(*,'(/, A45, i3, A3, 1x, e17.10, ":"/)') 
      $   "Check orthogonality of Rnm, for lambda(", j,") =", lamb_lc
       call check_ortho ( lamb_lc )
+!
       end subroutine 
 !----------------------------------------------------------------------
       subroutine entry_to_compare_diff_methods_for_dnm_ddnm
       implicit none 
+!
       write(*,'(/,a,2x,a/)')
      $   "Check the different methods computing Dnm and Dnm':", 
      $   "(only for V=V_eh)"
+!
       write(*,'(A, /, *(a7, 1x, a,/) )')
      $   'DENOTE FOR COMPARISON:',
      $   'Dnm1:', 'computed from Eq. (4) (for all V)',
@@ -632,20 +733,26 @@
      $   'dDnm2:', 'derivative of Dnm2',
      $   'Dnm3:', 'computed from Eq. (5) (simplified; only for V=V_eh)',
      $   'dDnm3:', 'derivative of Dnm3'
+!
       write(*,'(/,A,/)') 
      $   "Calculating Dnm and Dnm' using Eq (5): (for only V=V_eh)"
+!
       if ( allocated(dnm2) ) deallocate(dnm2) 
       allocate ( dnm2(nmax) )
       dnm2 = 0
+!
       if ( allocated(ddnm2) ) deallocate(ddnm2) 
       allocate ( ddnm2(nmax) )
       ddnm2 = 0
+!
       if ( allocated(dnm3) ) deallocate(dnm3) 
       allocate ( dnm3(nmax) )
       dnm3 = 0
+!
       if ( allocated(ddnm3) ) deallocate(ddnm3) 
       allocate ( ddnm3(nmax) )
       ddnm3 = 0
+!
       call evaltime ( 0, t1 )
       m_param = m_inp 
       do j = m_inp+1, nmax
@@ -654,6 +761,7 @@
      $        dnm2(j:j), ddnm2(j:j) )
       enddo 
       call evaltime ( 1, t1 )
+!
       call evaltime ( 0, t2 )
       m_param = m_inp 
       do j = m_inp+1, nmax
@@ -662,46 +770,61 @@
      $        dnm3(j:j), ddnm3(j:j) )
       enddo 
       call evaltime ( 1, t2 )
+!
       write(*,'("Dnm2, Elapsed Time:",1x,1pe12.5,1x,"(sec)",/)') t1
       write(*,'("Dnm3, Elapsed Time:",1x,1pe12.5,1x,"(sec)",/)') t2
+!
       if ( allocated(dnm1) ) deallocate(dnm1) 
       allocate ( dnm1(nmax) )
       dnm1 = dnm
+!
       if ( allocated(ddnm1) ) deallocate(ddnm1) 
       allocate ( ddnm1(nmax) )
       ddnm1 = ddnm
+!
+!     (5) vs (4):
       write(*,'(A, /, A5, 2A20, A20 )') 
      $   'Comparison:', 
      $   'j', 'Dnm1(j)', 'Dnm2(j)', 'Diff.'
+!
       do j = m_inp+1, nmax
          write(*,'(i5, 2e20.10, 1e20.3)')
      $      j, dnm1(j), dnm2(j), abs(dnm1(j) - dnm2(j)) 
       enddo 
+!
       write(*,'(A, /, A5, 2A20, A20 )') 
      $   'Comparison:', 
      $   'j', 'dDnm1(j)', 'dDnm2(j)', 'Diff.'
+!
       do j = m_inp+1, nmax
          write(*,'(i5, 2e20.10, 1e20.3)')
      $   j, ddnm1(j), ddnm2(j), abs(ddnm1(j) - ddnm2(j)) 
       enddo 
+!
       write(*,'(/,A50,1x, e10.3  )') 
      $  "Max |Dnm1  - Dnm2 | =", maxval( abs(dnm1 - dnm2) )
       write(*,'(  A50,1x, e10.3,/)') 
      $  "Max |dDnm1 - dDnm2| =", maxval( abs(ddnm1 - ddnm2) )
+!
+!     (5) simplified vs (4):
       write(*,'(A, /, A5, 2A20, A20 )') 
      $   'Comparison:', 
      $   'j', 'Dnm3(j)', 'Dnm2(j)', 'Diff.'
+!
       do j = m_inp+1, nmax
          write(*,'(i5, 2e20.10, 1e20.3)')
      $      j, dnm3(j), dnm2(j), abs(dnm3(j) - dnm2(j)) 
       enddo 
+!
       write(*,'(A, /, A5, 2A20, A20 )') 
      $   'Comparison:', 
      $   'j', 'dDnm3(j)', 'dDnm2(j)', 'Diff.'
+!
       do j = m_inp+1, nmax
          write(*,'(i5, 2e20.10, 1e20.3)')
      $   j, ddnm3(j), ddnm2(j), abs(ddnm3(j) - ddnm2(j)) 
       enddo 
+!
       write(*,'(/,A50,1x, e10.3 )') 
      $  "Max |Dnm3  - Dnm2 | =", maxval( abs(dnm3 - dnm2) )
       write(*,'(  A50,1x, e10.3,/)') 
@@ -713,6 +836,7 @@
       implicit none 
       real(wp), intent(in) :: gam, t
       real(wp) :: r
+!
       r = t**gam / ( 1 - t**gam )
       return 
       end function
@@ -721,6 +845,7 @@
       implicit none 
       real(wp), intent(in) :: gam, t
       real(wp) :: r
+!
       r = gam*t**(gam-1) / (( 1 - t**gam )**2)
       return 
       end function
@@ -728,11 +853,13 @@
       subroutine read_arg
       implicit none 
       character(len=:),allocatable :: chval, chnam 
-!     character(len=1000) :: charg
       character(len=:),allocatable :: charg 
       logical :: found 
       integer :: j, k, nspace   
+!
+!
       allocate ( character(len=1000) :: charg )
+!
       n_inp = -1
       do j = 1,command_argument_count()
          call get_command_argument( j, charg )
@@ -816,6 +943,7 @@
             case('gamy','gammay')
                read(chval,*) gamy 
                write(*,50) 'gamy =', gamy
+!
             case('reps1','eps1','epsilon1','epsilon_1')
                read(chval,*) reps1
                write(*,50) 'epsilon1 =', reps1
@@ -834,6 +962,7 @@
             case('r0', 'rr0')
                read(chval,*) rr0 
                write(*,50) 'r0 := epsilon*d/2', rr0 
+!
             case('flag_write')
                read(chval,*) flag_write
                write(*,30) 'flag_write =', flag_write
@@ -852,6 +981,7 @@
             case('flag_eq7')
                read(chval,*) flag_eq7 
                write(*,30) 'flag_eq7 =', flag_eq7 
+!
             case('nsteps')
                read(chval,*) nsteps 
                flag_ord = .true.
@@ -862,7 +992,9 @@
             cycle 
          endif 
       enddo
+! 
       if ( n_inp .lt. 0 ) n_inp = m_inp + 1 
+!
       do j = 1,command_argument_count()
          call get_command_argument( j, charg )
          call lowercase ( charg ) 
@@ -877,42 +1009,69 @@
             chnam = trim(adjustl(charg(:k-1)))
             chval = trim(adjustl(charg(k+1:)))
             select case( chnam ) 
+!
+!        cname='mose2'  to define d=0.70 epsilon=16.8 mur=0.35
+!             ='mos2'             d=0.65 epsilon=15.4 mur=0.275 
+!             ='wse2'             d=0.70 epsilon=15.3 mur=0.2   
+!             ='ws2'              d=0.70 epsilon=14.0 mur=0.175
+!
             case('case','cname')
                cname = trim(adjustl(chval))
                write(*,20) 'case =', cname 
                select case ( cname )   
+!     MoSe2:
+!     ./a.exe m=0 nmax=11 d=0.7 epsilon=16.8 mur=0.35 
+!     ./a.exe m=1 nmax=11 d=0.7 epsilon=16.8 mur=0.35
                case ('mose2')
                   rd   = 0.70_wp
                   reps = 16.8_wp
                   rmur = 0.35_wp 
+!     MoS2:
+!     ./a.exe m=0 nmax=11 d=0.65 epsilon=15.4 mur=0.275 
+!     ./a.exe m=1 nmax=11 d=0.65 epsilon=15.4 mur=0.275 
                case ('mos2')
                   rd   = 0.65_wp
                   reps = 15.4_wp
                   rmur = 0.275_wp 
+!
+!     WSe2:
+!     ./a.exe m=0 nmax=11 d=0.7 epsilon=15.3 mur=0.2   
+!     ./a.exe m=1 nmax=11 d=0.7 epsilon=15.3 mur=0.2   
                case ( 'wse2' )
                   rd   = 0.70_wp
                   reps = 15.3_wp
                   rmur = 0.2_wp 
+!
+!     WS2:
+!     ./a.exe m=0 nmax=11 d=0.7 epsilon=14.0 mur=0.175 
+!     ./a.exe m=1 nmax=11 d=0.7 epsilon=14.0 mur=0.175 
                case ( 'ws2' )
                   rd   = 0.70_wp
                   reps = 14.0_wp
                   rmur = 0.175_wp 
                end select
+!
                write(*,51) 'd =', rd
                write(*,51) 'epsilon =', reps 
                write(*,53) 'mu_r =', rmur, ' * m_0'
+!
             end select 
          else 
             cycle 
          endif 
       enddo 
+!
+!     Correct ivf if necessary:
       if ( ivf .ne. 0 .and. ivf .ne. 1 ) ivf = 0
+!
+!     Determine delta_1, delta_2, and kappa:
       delta1 = ( reps - reps1 ) / ( reps + reps1 )
       delta2 = ( reps - reps2 ) / ( reps + reps2 )
       kappa  = (reps1 + reps2)/2
       write(*,51) 'delta1 =', delta1 
       write(*,51) 'delta2 =', delta2 
       write(*,51) 'kappa =', kappa 
+!
       if ( allocated(chval) ) deallocate(chval)
       if ( allocated(chnam) ) deallocate(chnam)
       if ( allocated(charg) ) deallocate(charg)
@@ -931,7 +1090,10 @@
       subroutine lowercase ( st ) 
       implicit none 
       character(len=*), intent(inout) :: st
+!
+!     LOCAL VARIABLES:
       integer i, k 
+!
       do i = 1, len_trim(st)
          k = ichar( st(i:i) )
          if ( 64 .lt. k .and. k .lt. 91 ) 
@@ -942,6 +1104,7 @@
 !----------------------------------------------------------------------
       subroutine usage 
       implicit none 
+!
       write(*,'( * (A,/) )')
      $ 'Compile: gfortran -O3 main_varex.f  -o a.exe', 
      $ ' ',
@@ -980,15 +1143,19 @@
      $ '   ',
      $ 'WS2: cname="ws2"      <=> d=0.7 eps=14.0 mur=0.175',
      $ '   ./a.exe ivf=0 m=0 nmax=11 eps1=4.5 eps2=4.5 cname="ws2"'  
+! 
       end subroutine 
 !----------------------------------------------------------------------
       subroutine eval_num_of_spaces ( ch, n )
       implicit none 
       character(len=*), intent(in) :: ch 
       integer, intent(out) :: n 
+!
+!     LOCAL VARIABLES:
       integer, parameter :: ispace = ichar(' ')
       logical :: flag 
       integer :: k 
+!
       n = 0
       flag = .true. 
       do k = 1, len_trim(ch)
@@ -1009,29 +1176,41 @@
       real(wp), intent(in) :: lambda
       real(wp), dimension(:), intent(in) :: r 
       real(wp), dimension(size(r)) :: v
+!
+!     LOCAL VARIABLES:
       real(wp), dimension(:), allocatable :: 
      $   coef, r1, rnm  
       real(wp) :: a, c_norm, tmp  
       integer  :: nr, i 
+!
+!
       if ( m .gt. n-1) return 
+!
       allocate ( coef( (n-m-1) +1 ) )   
       coef = 0 
+!
       a = m*2 
       call laguerre_coef ( a, n-m-1, coef )
+!
       nr = size(r) 
+!
       allocate ( r1(nr), rnm(nr) )
       do i = 1, nr 
          r1(i) = r(i) * 2 / ( (n - 0.5_wp)*lambda ) 
       enddo
+!
       rnm = laguerre_eval_array ( 
      $      a, n-m-1, coef, nr, r1 )
+!
       tmp = 2 
       do i = -m+1,m
          tmp = tmp / (n-1+i)
       enddo
       c_norm = sqrt( tmp ) / ( lambda * ( n-0.5_wp)**(1.5_wp) ) 
+!
       v = c_norm * exp(-r1/2) * rnm 
       if ( m .gt. 0 ) v = v * r1**m 
+!
       deallocate ( coef, r1, rnm )
       return  
       end function
@@ -1043,35 +1222,51 @@
       real(wp), intent(in) :: lambda
       real(wp), dimension(:), intent(in) :: r 
       real(wp), dimension(size(r)), intent(out) :: d0, d1, d2
+!
+!     LOCAL VARIABLES:
       real(wp), dimension(:), allocatable :: 
      $   coef, r1, rnm, rnm_d1, rnm_d2 
       real(wp) :: a, c_norm, tmp, dr1_dr  
       integer  :: nr, i 
+!
+!
       if ( m .gt. n-1 ) return 
+!
       nr = size(r) 
+!
       allocate ( coef( (n-m-1) +1 ) )   
       coef = 0 
+!
       a = m*2 
       call laguerre_coef ( a, n-m-1, coef )
+!
       allocate ( r1(nr), rnm(nr), rnm_d1(nr), rnm_d2(nr) )
       do i = 1, nr 
          r1(i) = r(i) * 2 / ( (n - 0.5_wp)*lambda ) 
       enddo
+!
       rnm = laguerre_eval_array ( 
      $      a, n-m-1, coef, nr, r1 )
+!
       rnm_d1 = laguerre_eval_array_d1 ( 
      $      a, n-m-1, coef, nr, r1 )
+!
       rnm_d2 = laguerre_eval_array_d2 ( 
      $      a, n-m-1, coef, nr, r1 )
+!
       tmp = 2 
       do i = -m+1,m
          tmp = tmp / (n-1+i)
       enddo
       c_norm = sqrt( tmp ) / ( lambda * ( n-0.5_wp)**(1.5_wp) ) 
+!
       d0 = exp(-r1/2) * rnm 
+!
       dr1_dr = 2.0_wp / lambda / (n-0.5_wp) 
+! 
       d1 = exp(-r1/2)*( rnm_d1 - 0.5_wp*rnm ) 
       d2 = exp(-r1/2)*(  0.25_wp*rnm - rnm_d1 + rnm_d2 ) 
+!
       if ( m .gt. 0 ) then 
          if ( m .gt. 2 ) then 
             d2 = d2 * r1**m + 2*d1* m*r1**(m-1) + d0 * m*(m-1)*r1**(m-2)
@@ -1100,23 +1295,30 @@
       return  
       end subroutine 
 !----------------------------------------------------------------------
-!----------------------------------------------------------------------
       subroutine laguerre_coef ( 
      $           a, n, coef )
       implicit none 
-!     integer, parameter :: wp = kind(1.0D0)   
+!
+!     ARGUMENTS:
       real(kind=wp), intent(in) ::    
      $   a
       integer, intent(in) :: 
      $   n
       real(kind=wp), intent(out) ::
      $   coef(n+1)
-!     real(kind=wp), external ::
-!    $   binom
+!
+!     DEPENDENCIES:
+!!    real(kind=wp), external ::
+!!   $   binom
+!
+!     LOCAL VARIABLES:
       integer    
      $   i
       real(kind=wp)
      $   ri  
+!
+!     EXECUTABLE STATEMENTS:
+!  
       if      ( n .lt. 0 ) then 
          return 
       else if ( n .eq. 0 ) then 
@@ -1139,16 +1341,25 @@
       function laguerre_eval_array ( 
      $         a, n, coef, m, x ) result ( f ) 
       implicit none 
+!
+!     ARGUMENTS:
       real(kind=wp), intent(in) ::    
      $   a
       integer, intent(in) :: 
      $   n, m 
       real(kind=wp), intent(in) ::
      $   coef(n+1), x(m) 
+!
+!     RETURN: 
       real(kind=wp)    
      $   f(m) 
+!
+!     LOCAL VARIABLES:
       integer    
      $   i
+!
+!     EXECUTABLE STATEMENTS:
+!  
       if      ( n .lt. 0 ) then 
          f = 0
       else if ( n .eq. 0 ) then 
@@ -1164,19 +1375,29 @@
       return 
       end function   
 !-----
+!
       function laguerre_eval_array_d1 ( 
      $         a, n, coef, m, x ) result ( f ) 
       implicit none 
+!
+!     ARGUMENTS:
       real(kind=wp), intent(in) ::    
      $   a
       integer, intent(in) :: 
      $   n, m
       real(kind=wp), intent(in) ::
      $   coef(n+1), x(m)
+!
+!     RETURN: 
       real(kind=wp)    
      $   f(m) 
+!
+!     LOCAL VARIABLES:
       integer    
      $   i
+!
+!     EXECUTABLE STATEMENTS:
+!  
       if      ( n .lt. 0 ) then 
          f = 0
       else if ( n .eq. 0 ) then 
@@ -1192,20 +1413,35 @@
       return 
       end function   
 !-----
+!
       function laguerre_eval_array_d2 ( 
      $         a, n, coef, m, x ) result ( f ) 
       implicit none 
-!     integer, parameter :: wp = kind(1.0D0)   
+!!    integer, parameter :: wp = kind(1.0D0)   
+!
+!     ARGUMENTS:
       real(kind=wp), intent(in) ::    
      $   a
       integer, intent(in) :: 
      $   n, m
       real(kind=wp), intent(in) ::
      $   coef(n+1), x(m)
+!
+!     RETURN: 
       real(kind=wp)    
      $   f(m) 
+!
+!     LOCAL VARIABLES:
       integer    
      $   i
+!
+!     EXECUTABLE STATEMENTS:
+!  
+!     if      ( n .lt. 0 ) then 
+!        f = 0
+!     else if ( n .eq. 0 ) then 
+!        f = 0
+!     else if ( n .eq. 1 ) then 
       if      ( n .lt. 2 ) then 
          f = 0 
       else !  ( n >= 2 )   
@@ -1219,15 +1455,33 @@
 !----------------------------------------------------------------------
       function binom ( a, k )  result ( c ) 
       implicit none 
-!     integer, parameter :: wp = kind(1.0D0)   
+!!    integer, parameter :: wp = kind(1.0D0)   
+!
+!     c = C^{a}_{k}  
+!       = a! / [ k! * (a-k)! ] 
+!       = Gamma(a+1) /[ Gamma(k+1) * Gamma(a-k+1) ]
+!       = a*(a-1)*(a-1)*...*(a-k+1) / [ k*(k-1)*...2*1] 
+!       = [(a-k-1)/1] * [(a-k-2)/2] * ... * [(a-k-k)/k] 
+!
+!     ARGUMENTS:
       real(kind=wp)   
      $   a
       integer
      $   k
+!
+!     RETURN: 
       real(kind=wp)   
      $   c
+!
+!     LOCAL VARIABLES:
       integer    
      $   i 
+!
+!     EXECUTABLE STATEMENTS:
+!
+!     This will make the case a<=0 WRONG
+!     c = 0 
+!     if ( a.lt.0 .or. k.lt.0 .or. a.lt.k ) return 
       c = 1
       do i = 1, k
          c = c * (a-k+i) / i
@@ -1235,98 +1489,76 @@
       return 
       end function 
 !----------------------------------------------------------------------
-      function f_quot ( m, n, lambda ) result ( f ) 
-      implicit none 
-      real(wp) :: f 
-      integer, intent(in) :: m, n 
-      real(wp), intent(in) :: lambda 
-      real(wp), dimension(:), allocatable ::
-     $   d0, d1, d2
-      allocate ( 
-     $   d0(nt), d1(nt), d2(nt) ) 
-      call calc_exciton_wave_r_nm ( 
-     $     m, n, lambda, r, d0, d1, d2 ) 
-      f = dot_product(
-     $      -r*d2 - d1 + r*v*d0,  
-     $      d0*r_prime  
-     $   ) * dt
-      f = f * alpha 
-      deallocate ( d0, d1, d2  ) 
-      return 
-      end function 
-!-----
       function f_obj ( lambda ) result ( f ) 
       implicit none 
       real(wp) :: f 
       real(wp), intent(in) :: lambda 
+!
+!     DEPENDENCIES: m_param, n_param
+!
       f = f_quot ( m_param, n_param, lambda )
       return 
       end function 
 !-----
+!
+!     We define the function 
+!
+!        f1_obj:  lambda |--> lambda*f_obj(lambda)
+!
+!     and compute its derivative (i.e., f1_obj'(lambda)) to obtain 
+!
+!        D_nm'(b) 
+!     =
+!        alpha / b / C1  +
+!        4*d**2 / ( b**4 * C1 ) * 
+!        ( 
+!           [d/d lambda]( lambda * f_obj(lambda) ) / lambda  
+!        )_{ 
+!           lambda = 2*d/(n-1/2)/b 
+!        }      
+!
+!     for any b>0, n >= m+1, m>=0.
+!
       function f1_obj ( lambda ) result ( f ) 
       implicit none 
       real(wp) :: f 
       real(wp), intent(in) :: lambda 
+!
       f = f_obj ( lambda ) * lambda 
       return 
       end function 
 !-----
-      subroutine opti_golden_search ( 
-     $           c, d, eps, xs, fs )
-      implicit none 
-      real(wp) 
-     $   c, d, eps, xs, fs 
-      real(wp),parameter :: 
-     $   ga = ( sqrt(5.0_wp) - 1.0_wp ) * 0.5_wp
-      integer     
-     $   j, jmax 
-      real(wp)    
-     $   a1, b1, l0, lj, x1, x2, f1, f2 
-      a1 = c
-      b1 = d
-      l0 = d - c
-      lj = l0 * ga 
-      jmax = int( ceiling( log( eps/abs(b1-a1) ) / log(ga) ) )
-      do j = 2, jmax
-         lj = lj*ga 
-         x1 = a1 + lj
-         x2 = b1 - lj
-         f1 = f_obj (x1)
-         f2 = f_obj (x2)
-         if      ( f1 .lt. f2 ) then  
-            b1 = x2
-         else if ( f1 .gt. f2 ) then 
-            a1 = x1
-         else
-            a1 = x1
-            b1 = x2
-         endif 
-      enddo 
-      xs = ( a1 + b1 ) * 0.5_wp 
-      fs = f_obj (xs)
-      return 
-      end subroutine 
-!----------------------------------------------------------------------
       subroutine entry_to_define_grid 
       implicit none 
       integer  istat 
+!
       nt = floor(1.0_wp / dt) - 1 
+!
       write(unit=io0,fmt='(a,i8)') 
      $   'Allocating arrays for the grid with nt =', nt
+!
       call clean_rtv_arrays 
+!
       allocate ( 
      $   t(nt), r(nt), r_prime(nt), v(nt), 
      $   rw(nt), dw(nt), stat=istat ) 
+!
       if ( istat .ne. 0 ) call abort 
+!
       do k = 1, nt
          t(k) = k*dt 
       enddo
+!
+!     r(t):
       do k = 1, nt   
          r(k) = r_func_wp ( gamt, t(k) ) 
       enddo
+!
+!     r'(t):
       do k = 1, nt   
          r_prime(k) = r1_func_wp ( gamt, t(k) ) 
       enddo
+!
       do k = 1, nt
          rw(k) = r_prime(k) * r(k)**3
       enddo
@@ -1335,7 +1567,9 @@
 !----------------------------------------------------------------------
       subroutine prob_cocam_setup_veh 
       implicit none 
+!
       io0 = 6
+!
       write(unit=io0,fmt='(/, 72("*"), /,a, *(/,3x,a) )') 
      $   'HNCam problem with V_eh potential function:', 
      $   "-alpha*[ (r*R')'/r - R*m^2/r^2 ] + V_eh(r)*R = E*R", 
@@ -1347,10 +1581,15 @@
      $   'alpha = hbar^2/(2*mu_r)', 
      $   ' ', 
      $   'SETTING PARAMETERS:'
+!
+!     here m is defined from the main program: 
       rm0 = m 
+!
       write(unit=io0,fmt='(a)') 
      $   'Setting parameters and calculating v(x).'
+!
       io0 = 6 
+!
       rd1 = delta1
       rd2 = delta2 
       alpha = hbar2_over_2 / rmur
@@ -1374,10 +1613,12 @@
      $   'delta_1*delta_2 =', delta1*delta2,
      $   'C1 =', c1,  
      $   'C2 =', c2
+!
       write(io0,'(/, "*** Calculating v(:) in HNCam problem.")')
       do k = 1, nt   
          v(k) = v_func_cocam_wp ( r(k) )
       enddo
+!
       write(io0,'(a)') 'Done the calculation of v.' 
       write(io0,'(a, 1x, e14.7, ", ", e14.7, /)') 
      $   'v(1), v(nt) =', v(1), v(nt) 
@@ -1432,9 +1673,11 @@
 !-----------------------------------------------------------------------
       subroutine prob_cocam_setup_vrk
       implicit none 
+!
       io0 = 6 
+!
       write(unit=io0,fmt='(/, 72("*"), /,a, *(/,3x,a) )') 
-     $   'NGCam problem with V_RK potential function:', 
+     $   'HGCam problem with V_RK potential function:', 
      $   "  -alpha*[ (r*R')'/r - R*m^2/r^2 ] + V_RK(r)*R = E*R",
      $   "Or,", 
      $   "   alpha*[ -(r*R'(r))'/r    +     v(r)*R(r) ]  = E*R(r)", 
@@ -1447,11 +1690,16 @@
      $   'kappa1 = (epsilon_1 + epsilon_2)/(epsilon * d).', 
      $   ' ', 
      $   'SETTING PARAMETERS:'
+!
       rm0 = m 
+!
       write(unit=io0,fmt='(a)') 
      $   'Setting parameters and calculating v(x).'
+!
       alpha = hbar2_over_2 / rmur 
+!
       w0 = 1.0_wp / alpha 
+!
       if ( rr0 .lt. 0 ) rr0 = reps * rd /2 
       c1 =-e2_over_eps0 * pi / ( 2*rr0 ) 
       c1 = c1 / alpha
@@ -1471,10 +1719,12 @@
      $   'd =', rd,  
      $   'C1 =', c1,  
      $   'C2 =', c2  
+!
       write(io0,'(/, "*** Calculating v(:) in HNCam problem.")')
       do k = 1, nt   
          v(k) = v_func_cocam_rkpotential_dp ( r(k) )
       enddo
+!
       write(io0,'(a)') 'Done the calculation of v.' 
       write(io0,'(a, 1x, e14.7, ", ", e14.7, /)') 
      $   'v(1), v(nt) =', v(1), v(nt) 
@@ -1485,10 +1735,12 @@
       implicit none 
       real(wp), intent(in) :: x
       real(wp) :: v
+!
       if ( c2 .eq. 0 ) then 
          v = c1*v_eh_sum_wp ( x, z0, rd1, rd2, rd )
          return 
       endif 
+!
       if ( x .gt. 0.99_wp ) then 
          v = c1 * v_eh_sum_wp ( x, z0, rd1, rd2, rd ) + 
      $       c2 / x / x 
@@ -1500,53 +1752,6 @@
       return 
       end function
 !-----------------------------------------------------------------------
-      function v_eh_sum_wp ( 
-     $         r, z, delta1, delta2, d )  result ( v ) 
-      implicit none 
-      real(wp) :: 
-     $   v 
-      real(wp), intent(in) :: 
-     $   r, z, delta1, delta2, d
-      real(wp), parameter :: 
-     $   tole = epsilon(1.0_wp) * 2  
-      integer 
-     $   p, idelay 
-      real(wp) 
-     $   v0, v1, v2, d1d2, d1d2_pow_p, dv2  
-      v0 = 1.0_wp / hypot( r, z )
-      p = 0 
-      v1 = delta1 / hypot( r, (2*p+1)*d + z ) + 
-     $     delta2 / hypot( r, (2*p+1)*d - z ) 
-      d1d2  = delta1 * delta2
-      d1d2_pow_p = 1.0_wp 
-      p = 1
-      d1d2_pow_p = d1d2_pow_p * d1d2  
-      v2 = d1d2_pow_p * ( 
-     $      delta1 / hypot( r, (2*p+1)*d + z ) + 
-     $      delta2 / hypot( r, (2*p+1)*d - z ) + 
-     $      1.0_wp / hypot( r, (2*p  )*d + z ) + 
-     $      1.0_wp / hypot( r, (2*p  )*d - z )  ) 
-      idelay = 0 
-      do
-         p = p + 1 
-         d1d2_pow_p = d1d2_pow_p * d1d2  
-         dv2 = d1d2_pow_p * ( 
-     $         delta1 / hypot( r, (2*p+1)*d + z ) + 
-     $         delta2 / hypot( r, (2*p+1)*d - z ) + 
-     $         1.0_wp / hypot( r, (2*p  )*d + z ) + 
-     $         1.0_wp / hypot( r, (2*p  )*d - z )  ) 
-         v2 = v2 + dv2 
-         if ( abs(dv2) .le. tole * abs(v2) ) then 
-            idelay = idelay + 1 
-         else 
-            idelay = 0 
-         endif 
-         if ( idelay .ge. 10 ) exit 
-      enddo 
-      v = v0 + v1 + v2 
-      return 
-      end function
-!-----
       function v_eh_sum2_wp ( 
      $         r, z, delta1, delta2, d )  result ( v ) 
       implicit none 
@@ -1554,20 +1759,31 @@
      $   v 
       real(wp), intent(in) :: 
      $   r, z, delta1, delta2, d
+!
+!     LOCAL VARIABLES:   
       real(wp), parameter :: 
      $   tole = epsilon(1.0_wp) * 2   
       integer 
      $   p, idelay 
       real(wp) 
      $   v0, v1, v2, d1d2, d1d2_pow_p, dv2, r2, z2 
+!
+!
       r2 = r
       z2 = z 
+!
       v0 = 1 / hypot( 1.0_wp, z2/r2 )
+!     
       p = 0 
       v1 = delta1 / hypot( r2, (2*p+1)*d + z2 ) + 
      $     delta2 / hypot( r2, (2*p+1)*d - z2 ) 
+!
       d1d2  = delta1 * delta2
+!
+!     Make sure that |d1d2| .lt. 1.
+!
       d1d2_pow_p = 1 
+!
       p = 1
       d1d2_pow_p = d1d2_pow_p * d1d2  
       v2 = d1d2_pow_p * ( 
@@ -1575,6 +1791,7 @@
      $      delta2 / hypot( r2, (2*p+1)*d - z2 ) + 
      $           1 / hypot( r2, (2*p  )*d + z2 ) + 
      $           1 / hypot( r2, (2*p  )*d - z2 )  ) 
+!
       idelay = 0 
       do
          p = p + 1 
@@ -1592,6 +1809,7 @@
          endif 
          if ( idelay .ge. 10 ) exit 
       enddo 
+!
       v = v0 + r2*( v1 + v2 )
       return 
       end function
@@ -1600,9 +1818,10 @@
       implicit none 
       real(wp), intent(in) :: x
       real(wp) :: v
-!     real(dp), external :: struve_h0
       real(wp), intrinsic :: bessel_y0
       real(wp) :: x1, v1, v2, tol
+!
+!
       tol = 1.0e-12_dp 
       x1 = real( kappa1*x, kind=dp ) 
       v1 = c1 *(  real( struve_h0( x1, tol ), kind=wp ) - 
@@ -1615,24 +1834,37 @@
 !----------------------------------------------------------------------
       function struve_h0 ( x, tol ) result ( h0 )
       implicit none 
+!
+!     ARGUMENTS: 
       real(wp), intent(in) :: x
       real(wp), intent(in), optional :: tol
       real(wp) :: h0
+!  
+!     LOCAL VARIABLES:
       real(wp), parameter :: 
      $   pi  = 3.14159265358979323846264338327950_wp,
      $   pih = pi / 2.0_wp, 
      $   pi2 = 2.0_wp / pi 
+!
+!     Variables for series
       real(wp) :: 
      $   term, x_half_sq, asymp_sum, diff, xa  
       integer :: m
+!   
+!     Variables for integration
       real(wp) :: 
      $   a, b, integral, local_tol
       integer :: nd
+!
+!
       local_tol = 1.0e-15_wp  
+!
       if ( present(tol) ) then 
          if (0 .lt. tol .and. tol .lt. 1) local_tol = tol
       endif 
+!
       xa = abs(x) 
+!
       if (xa .lt. 5.0_wp) then
          h0 = 0.0_wp
          term = x * pi2
@@ -1673,6 +1905,7 @@
       implicit none 
       real(wp), intent(in) :: x, t
       real(wp) :: val
+!
       val = sin( x * cos(t) )
       return 
       end function integrand
@@ -1686,17 +1919,24 @@
      $   x, a, b, local_tol, fa, fb, fc
       integer, intent(in) :: 
      $   depth
+!
+!     LOCAL VARIABLES:
       real(wp) :: 
      $   area, c, h, d, e, fd, fe, s1, s2, error_est
+!
+!
       c = (a + b)/2
       h = b - a
       d = (a + c)/2
       e = (c + b)/2
+!       
       fd = integrand(x,d)
       fe = integrand(x,e)
+!
       s1 = (h/6) * (fa + 4*fc + fb)
       s2 = (h/12) * (fa + 4*fd + 2*fc + 4*fe + fb)
       error_est = (s2 - s1)/15
+!
       if (abs(error_est) .le. local_tol .or. depth .gt. 30) then
          area = s2 + error_est
       else
@@ -1709,14 +1949,33 @@
       return 
       end function adaptive_simpson
 !----------------------------------------------------------------------
+!
+!     To evaluate time elapsing between two marked points. 
+!
+!     call evaltime ( 0, dt )
+!     <your process>
+!     call evaltime ( 1, dt )
+!
+!     This returns the time elapsed to the variable dt as real*8.
+!
       subroutine evaltime ( istat, dt )
       implicit none 
       integer     
      $   istat 
       real(8)     
      $   dt 
+!
+!     CALL SYSTEM_CLOCK ( [ COUNT, COUNT_RATE, COUNT_MAX ] )
+!
+!     For kind=4 arguments (and smaller integer kinds), COUNT 
+!     represents milliseconds.
+!     For kind=8 arguments (and larger integer kinds), COUNT 
+!     typically represents micro- or nanoseconds depending on 
+!     resolution of the underlying platform clock
+!
       integer(8)  
      $   clock_rate, clock_max, t  
+!
       if ( istat .eq. 0 ) then 
          call system_clock ( t, clock_rate, clock_max )
          dt = t 
@@ -1727,6 +1986,7 @@
       return 
       end subroutine evaltime 
 !----------------------------------------------------------------------
+!
 !     Approximate the derivative of a function FUNC at a point X by 
 !     Ridders' method of polynomial extrapolation. 
 !      + H   : input as an estimated initial stepsize; 
@@ -1734,15 +1994,19 @@
 !              increment in x over which func changes substantially. 
 !      ***     H must be nonzero in derivative. 
 !      + ERR : an estimate of the error in the derivative
+!
 !     Modified by Tran Quoc Viet (viet204@gmail.com)
+!
 !=====
 !     Original version: 
 !        FUNCTION dfridr(func,x,h,err) 
 !     obtained from 
 !        NR in F77, F90, 5.7 Numerical Derivatives, p. 182-183
+!
 !     Ref.:
 !        Ridders, C.J.F. 1982, 
 !        Advances in Engineering Software, vol. 4, no. 2, pp. 75-76. [2]
+!
 !     Returns the derivative of a function func at a point x by 
 !     Ridders' method of polynomial extrapolation. The value h 
 !     is input as an estimated initial stepsize; it need not be small,
@@ -1752,6 +2016,7 @@
 !     Parameters: Stepsize is decreased by CON at each iteration. Max size 
 !     of tableau is set by NTAB. Return when error is SAFE worse than 
 !     the best so far.
+!
 !     In dfridr, the number of evaluations of func is typically 6 to 12, 
 !     but is allowed to be as great as 2xNTAB. As a function of input h, 
 !     it is typical for the accuracy to get better as h is made larger, 
@@ -1761,6 +2026,7 @@
 !     decreasing h if it is not small. For functions whose characteristic 
 !     x scale is of order unity, we typically take h to be a few tenths.
 !=====
+!
       subroutine calc_deriv_ridder_wp (  
      $           func, x, h, df, report )
       implicit none 
@@ -1778,6 +2044,8 @@
      $   df 
       logical, intent(in), optional ::
      $   report  
+!
+!     LOCAL VARIABLES: 
       real(wp), parameter :: 
      $   con = 1.4_wp, con2 = con*con, 
      $   big = 1.e+30_wp, safe = 2.0_wp
@@ -1785,12 +2053,17 @@
      $   ntab = 50
       real(wp), dimension(ntab,ntab) :: 
      $   a 
+!     real(wp), dimension(:,:), allocatable :: 
+!    $   a 
       integer 
      $   i, j
       real(wp) 
      $   err, errt, fac, hh
       logical :: 
      $   flag 
+!
+!     EXECUTABLE STATEMENTS:
+!
       flag = .false.
       if ( present(report) ) flag = report
       err = big
@@ -1823,6 +2096,7 @@
       implicit none 
       real(wp) 
      $   lambda, gtmp, htmp 
+!
       gtmp = gamt
       htmp = dt
       call verify_ortho ( lambda, gtmp, htmp )
@@ -1833,12 +2107,16 @@
       implicit none 
       real(wp), intent(in) :: 
      $   lambda, h, gam 
+!
+!     LOCAL VARIABLES:
       integer 
      $   nt, n1, n2 
       real(wp) 
      $   dt, tmp, err_ii, err_ij 
       real(wp), dimension(:), allocatable ::
      $   t, r, r_prime, v1r , v2r
+!
+!
       dt = h 
       nt = floor(1.0_wp / h) - 1 
       allocate( 
@@ -1852,8 +2130,15 @@
       do k = 1, nt   
          r_prime(k) = r1_func_wp ( gamt, t(k) )
       enddo
+!
+!     <Rj, Rk> 
+!     = int_{0}^{inf} r * Rj(r) * Rk(r) dr 
+!     = int_{0}^{1} r(t) * Rj(r(t)) * Rk(r(r)) * r'(t) dt 
+!     ~ dt * sum_{k=1}^{N}  r_k * Rj(r_k) * Rk(r_k) * r'_k  
+!
       err_ii = -1 
       err_ij = -1 
+!
       do n1 = m_param+1, nmax 
          v1r = exciton_wave_r_nm ( 
      $         m_param, n1, lambda, r ) 
@@ -1884,6 +2169,8 @@
       real(wp), intent(in) :: dtx, dty
       real(wp), dimension(:), intent(in) :: b_arr
       real(wp), dimension(size(b_arr)) :: dnm, ddnm 
+!
+!     LOCAL VARIABLES:
       integer :: 
      $   nx, ny, io, k, p, nb, pmax
       real(wp), dimension(:), allocatable ::
@@ -1892,11 +2179,16 @@
       real(wp) ::
      $   b, del12, del12_p, coef_inm, stmp, 
      $   a2m, sdp, tol, dnm1
+!
+!
+!     EXECUTABLE STATEMENTS
+!
       io = 1 
       nb = size(b_arr) 
       b = 1.0e-3_wp 
       tol = 1.0e-12_wp  
       pmax = 500
+!
       if ( n .lt. m+1 ) then 
          write(io,*) 
      %      'Cannot compute D_{n,m}(b) with n .lt. m+1 !'
@@ -1904,59 +2196,82 @@
      $      'You must input n,m such that m>=0 and n >= m+1 !'
          return  
       endif 
+!
       nx = floor(1.0_wp / dtx) 
       ny = floor(1.0_wp / dty)     
+!
       write(io,41) 'm =', m, 'n =', n
       write(io,51) 'delta1 =', delta1, 'delta2 =', delta2
       write(io,51) 'gamx =', gamx, 'gamy =', gamy
       write(io,51) 'dtx =', dtx, 'dty =', dty
       write(io,41) 'nx =', nx, 'ny =', ny
+!
  41   format( '*** Input: ', 2(A10, x, i15,   ',', 2x) )
  51   format( '*** Input: ', 2(A10, x, e15.7, ',', 2x) )
  62   format( '*** [', A13 ,'] = [', 1pE14.7, ',', 1pE14.7, ']' )
+!
+!
       allocate ( 
      $   xt(nx), tx(nx), xt_prime(nx), 
      $   yt(ny), ty(ny), yt_prime(ny), wsy(ny), 
      $   vx(nx), inm(ny), lag_xt(nx), 
      $   lag_coef((n-m-1) + 1), vy(ny), 
      $   eyb1(ny), eyb2(ny), eyb2p(ny) )   
+!
+!     tx:
       do k = 1, nx
          tx(k) = (k-1)*dtx 
       enddo
+!
+!     rx(t):
       do k = 1, nx   
          xt(k) = r_func_wp ( gamx, tx(k) ) 
       enddo
       write(io,62) 'xmin, xmax', xt(1), xt(nx)
+!
+!     rx'(t):
       do k = 1, nx   
          xt_prime(k) = r1_func_wp ( gamx, tx(k) ) 
       enddo
+!
+!     ty:
       do k = 1, ny
          ty(k) = (k-1)*dty 
       enddo
+!
+!     ry(t):
       do k = 1, ny   
          yt(k) = r_func_wp ( gamy, ty(k) ) 
       enddo
       write(io,62) 'ymin, ymax', yt(1), yt(ny)
+!
+!     ry'(t):
       do k = 1, ny   
          yt_prime(k) = r1_func_wp ( gamy, ty(k) ) 
       enddo
+!
       lag_coef = 0 
       a2m = m*2 
       call laguerre_coef ( a2m, n-m-1, lag_coef )
+!
       lag_xt = laguerre_eval_array ( 
      $         a2m, n-m-1, lag_coef, nx, xt )
+!
       coef_inm = 1 
       do k = -m+1,m
          coef_inm = coef_inm / (n-1+k)
       enddo
+!
       vx =  coef_inm * 
      $      xt**(2*m+1) * exp(-xt) * 
      $      lag_xt**2 *
      $      xt_prime      
+!
       do k = 1, ny 
          inm(k) = dot_product( bessel_j0( yt(k)*xt ), vx ) * dtx 
       enddo 
       wsy = inm * yt_prime 
+!
       if ( flag_write ) then 
          write(*,'(a)') 
      $   "Writing k, t(k), y(k), I_nm(k), I_nm(k)*y'(k) "//
@@ -1973,6 +2288,7 @@
          enddo
          close(io)
       endif 
+!
       do k = 1, nb
          b = b_arr(k)
          eyb1 = exp(-yt*b)
@@ -2001,6 +2317,7 @@
          enddo 
          dnm(k) = dnm1 
       enddo 
+!
       wsy = wsy * yt
       do k = 1, nb
          b = b_arr(k)
@@ -2043,6 +2360,8 @@
       real(wp), intent(in) :: dtx, dty
       real(wp), dimension(:), intent(in) :: b_arr
       real(wp), dimension(size(b_arr)) :: dnm, ddnm 
+!
+!     LOCAL VARIABLES:
       integer :: 
      $   nx, ny, io, k, nb
       real(wp), dimension(:), allocatable ::
@@ -2050,9 +2369,13 @@
      $   lag_xt, lag_coef, eyb1, eyb2, wsy_yt, eyb2_d1d2  
       real(wp) ::
      $   b, coef_inm, a2m
+!
+!     EXECUTABLE STATEMENTS:
+!
       io = 1 
       nb = size(b_arr) 
       b = 1.0e-3_wp 
+!
       if ( n .lt. m+1 ) then 
          write(io,*) 
      $      'Cannot compute D_{n,m}(b) with n .lt. m+1 !'
@@ -2060,8 +2383,10 @@
      $      'You must input n,m such that m>=0 and n >= m+1 !'
          return  
       endif 
+!
       nx = floor(1.0_wp / dtx) 
       ny = floor(1.0_wp / dty)     
+!
       write(io,41) 'm =', m, 'n =', n
       write(io,51) 'delta1 =', delta1, 'delta2 =', delta2
       write(io,51) 'gamx =', gamx, 'gamy =', gamy
@@ -2071,35 +2396,51 @@
  41   format( '*** Input: ', 2(A10, x, i15,   ',', 2x) )
  51   format( '*** Input: ', 2(A10, x, e15.7, ',', 2x) )
  62   format( '*** [', A13 ,'] = [', 1pE14.7, ',', 1pE14.7, ']' )
+!
+!
       allocate ( 
      $   xt(nx), tx(nx), xt_prime(nx), 
      $   yt(ny), ty(ny), yt_prime(ny),
      $   vx(nx), inm(ny), lag_xt(nx), 
      $   wsy(ny), wsy_yt(ny), lag_coef((n-m-1)+1),  
      $   eyb1(ny), eyb2(ny), eyb2_d1d2(ny) )   
+!
+!     tx:
       do k = 1, nx
          tx(k) = (k-1)*dtx 
       enddo
+!
+!     rx(t):
       do k = 1, nx   
          xt(k) = r_func_wp ( gamx, tx(k) ) 
       enddo
       write(io,62) 'xmin, xmax', xt(1), xt(nx)
+!
+!     rx'(t):
       do k = 1, nx   
          xt_prime(k) = r1_func_wp ( gamx, tx(k) ) 
       enddo
+!
+!     ty:
       do k = 1, ny
          ty(k) = (k-1)*dty 
       enddo
+!
+!     ry(t):
       do k = 1, ny   
          yt(k) = r_func_wp ( gamy, ty(k) ) 
       enddo
       write(io,62) 'ymin, ymax', yt(1), yt(ny)
+!
+!     ry'(t):
       do k = 1, ny   
          yt_prime(k) = r1_func_wp ( gamy, ty(k) ) 
       enddo
+!
       lag_coef = 0 
       a2m = m*2 
       call laguerre_coef ( a2m, n-m-1, lag_coef )
+!
       lag_xt = laguerre_eval_array ( 
      $         a2m, n-m-1, lag_coef, nx, xt )
       coef_inm = 1 
@@ -2115,6 +2456,7 @@
       enddo 
       wsy = inm * yt_prime 
       wsy_yt = wsy            * yt
+!
       if ( flag_write ) then 
          write(*,'(a)') 
      $   "Writing k, t(k), y(k), I_nm(k), I_nm(k)*y'(k) "//
@@ -2131,6 +2473,7 @@
          enddo
          close(io)
       endif 
+!
       do k = 1, nb
          b = b_arr(k)
          eyb1 = exp(-yt*b)
@@ -2169,12 +2512,17 @@
       integer, intent(in) :: m, n 
       real(wp), dimension(:), intent(in) :: barr
       real(wp), dimension(size(barr)) :: dnm, ddnm
+!
+!     LOCAL VARIABLES:
       integer 
      $   k, nb 
       real(wp)
      $   b, lambn, dlamb, flamb, df1, alfa, cc1   
       logical 
      $   flag 
+!
+!     EXECUTABLE STATEMENTS:
+!
       nb = size(barr)
       m_param = m
       n_param = n 
@@ -2210,12 +2558,16 @@
      $   lamb
       real(wp), dimension(:), intent(out) :: 
      $   f( size(n_arr), nsteps )
+!
+!     LOCAL VARIABLES:
       integer 
      $   nt, i, k, j, nlamb, m, n
       real(wp)
      $   dt  
       real(wp), dimension(:), allocatable ::
      $   t, r, r_prime, v, rw, dw, d0, d1, d2
+!
+!
       nlamb = size(lamb)
       if ( nlamb .ne. size(m_arr) ) return 
       dt = dt0  
@@ -2260,6 +2612,7 @@
 !----------------------------------------------------------------------
       subroutine entry_to_calculate_dnm
       implicit none 
+!
       write(*,'(/,A,/)') 
      $   "Calculating D_nm and D'_nm using Eq (4): (for all V)"
       call evaltime ( 0, t2 )
@@ -2274,5 +2627,249 @@
       return 
       end subroutine 
 !----------------------------------------------------------------------
+      subroutine opti_golden_search ( 
+     $           c, d, eps, xs, fs )
+      implicit none 
+      real(wp), intent(in)  :: c, d, eps
+      real(wp), intent(out) :: xs, fs 
+      real(wp), parameter :: 
+     $   ga = ( sqrt(5.0_wp) - 1.0_wp ) * 0.5_wp,
+     $   gb = 1.0_wp - ga
+      integer  :: j, jmax 
+      real(wp) :: a1, b1, x1, x2, f1, f2 
+!
+      a1 = c
+      b1 = d
+      x1 = a1 + gb * (b1 - a1)
+      x2 = a1 + ga * (b1 - a1)
+      f1 = f_obj (x1)
+      f2 = f_obj (x2)
+!
+      jmax = int( ceiling( log( eps/abs(b1-a1) ) / log(ga) ) )
+!
+      do j = 2, jmax
+         if ( f1 .lt. f2 ) then  
+            b1 = x2
+            x2 = x1
+            f2 = f1
+            x1 = a1 + gb * (b1 - a1)
+            f1 = f_obj (x1)
+         else
+            a1 = x1
+            x1 = x2
+            f1 = f2
+            x2 = a1 + ga * (b1 - a1)
+            f2 = f_obj (x2)
+         endif 
+      enddo 
+!
+      if ( f1 .lt. f2 ) then
+         xs = x1
+         fs = f1
+      else
+         xs = x2
+         fs = f2
+      endif
+      return 
+      end subroutine 
+!----------------------------------------------------------------------
+      function f_quot ( m, n, lambda ) result ( f ) 
+      implicit none 
+      real(wp) :: f 
+      integer, intent(in) :: m, n 
+      real(wp), intent(in) :: lambda 
+!
+      integer  :: i, k, deg, m2
+      real(wp) :: scale_r, dr1_dr, dr1_dr2, tmp, c_norm, c_norm2
+      real(wp) :: x, ex, l_km2, l_km1, l_k
+      real(wp) :: dl_km2, dl_km1, dl_k, d2l_km2, d2l_km1, d2l_k
+      real(wp) :: u0, u1, u2, d0, d1, d2, xm, xm1, xm2
+      real(wp) :: acc, rk, rpk, vk, a2m, inv_k
+!
+      if ( m .gt. n-1 ) then
+         f = 0.0_wp
+         return
+      endif
+!
+      deg     = n - m - 1
+      m2      = 2 * m
+      a2m     = real(m2, kind=wp)
+      scale_r = 2.0_wp / ( (n - 0.5_wp) * lambda )
+      dr1_dr  = scale_r
+      dr1_dr2 = scale_r * scale_r
+!
+      tmp = 2.0_wp
+      do i = -m+1, m
+         tmp = tmp / real(n - 1 + i, kind=wp)
+      enddo
+      c_norm  = sqrt( tmp ) / ( lambda * (n - 0.5_wp)**1.5_wp )
+      c_norm2 = c_norm * c_norm
+!
+      acc = 0.0_wp
+!
+!$OMP PARALLEL DO DEFAULT(SHARED)
+!$OMP$ PRIVATE(i, k, x, ex, l_km2, l_km1, l_k, dl_km2, dl_km1, dl_k,
+!$OMP$         d2l_km2, d2l_km1, d2l_k, u0, u1, u2, d0, d1, d2,
+!$OMP$         xm, xm1, xm2, rk, rpk, vk, inv_k)
+!$OMP$ REDUCTION(+:acc)
+      do i = 1, nt
+         rk  = r(i)
+         rpk = r_prime(i)
+         vk  = v(i)
+         x   = rk * scale_r
+         ex  = exp( -0.5_wp * x )
+!
+!        Evaluate L^{2m}_{deg}(x), dL/dx, d2L/dx2 via 3-term recurrence
+         if ( deg .eq. 0 ) then
+            l_k   = 1.0_wp
+            dl_k  = 0.0_wp
+            d2l_k = 0.0_wp
+         else if ( deg .eq. 1 ) then
+            l_k   = 1.0_wp + a2m - x
+            dl_k  = -1.0_wp
+            d2l_k = 0.0_wp
+         else
+            l_km2   = 1.0_wp
+            l_km1   = 1.0_wp + a2m - x
+            dl_km2  = 0.0_wp
+            dl_km1  = -1.0_wp
+            d2l_km2 = 0.0_wp
+            d2l_km1 = 0.0_wp
+            do k = 1, deg - 1
+               inv_k = 1.0_wp / real(k + 1, kind=wp)
+               l_k   = ( (2*k + 1 + a2m - x)*l_km1 - 
+     $                   (k + a2m)*l_km2 ) * inv_k
+               dl_k  = ( (2*k + 1 + a2m - x)*dl_km1 - l_km1 - 
+     $                   (k + a2m)*dl_km2 ) * inv_k
+               d2l_k = ( (2*k + 1 + a2m - x)*d2l_km1 - 2.0_wp*dl_km1 - 
+     $                   (k + a2m)*d2l_km2 ) * inv_k
+               l_km2   = l_km1
+               l_km1   = l_k
+               dl_km2  = dl_km1
+               dl_km1  = dl_k
+               d2l_km2 = d2l_km1
+               d2l_km1 = d2l_k
+            enddo
+         endif
+!
+!        m = 0 base derivatives w.r.t. x = r1
+         u0 = ex * l_k
+         u1 = ex * ( dl_k - 0.5_wp * l_k )
+         u2 = ex * ( 0.25_wp * l_k - dl_k + d2l_k )
+!
+!        Apply x**m factor if m > 0
+         if ( m .eq. 0 ) then
+            d0 = u0
+            d1 = u1
+            d2 = u2
+         else if ( m .eq. 1 ) then
+            d0 = u0 * x
+            d1 = u1 * x + u0
+            d2 = u2 * x + 2.0_wp * u1
+         else if ( m .eq. 2 ) then
+            xm = x * x
+            d0 = u0 * xm
+            d1 = u1 * xm + 2.0_wp * u0 * x
+            d2 = u2 * xm + 4.0_wp * u1 * x + 2.0_wp * u0
+         else
+            xm2 = x**(m - 2)
+            xm1 = xm2 * x
+            xm  = xm1 * x
+            d0  = u0 * xm
+            d1  = u1 * xm + real(m, wp) * u0 * xm1
+            d2  = u2 * xm + real(2*m, wp) * u1 * xm1 + 
+     $            real(m*(m-1), wp) * u0 * xm2
+         endif
+!
+         d1 = d1 * dr1_dr
+         d2 = d2 * dr1_dr2
+!
+         acc = acc + ( -rk*d2 - d1 + rk*vk*d0 ) * d0 * rpk
+      enddo
+!$OMP END PARALLEL DO
+!
+      f = acc * dt * alpha * c_norm2
+      return 
+      end function 
+!----------------------------------------------------------------------
+      function v_eh_sum_wp ( 
+     $         r, z, delta1, delta2, d )  result ( v ) 
+      implicit none 
+      real(wp) :: v 
+      real(wp), intent(in) :: r, z, delta1, delta2, d
+      real(wp), parameter :: tole = epsilon(1.0_wp) * 2.0_wp  
+      integer  :: p, idelay 
+      real(wp) :: v0, v1, v2, d1d2, d1d2_pow_p, dv2, d12_sum, d2_step
+      real(wp) :: z_odd, z_even
+!
+      d1d2 = delta1 * delta2
+!
+      if ( z .eq. 0.0_wp ) then
+         d12_sum = delta1 + delta2
+         d2_step = 2.0_wp * d
+         v0 = 1.0_wp / abs(r)
+         v1 = d12_sum / hypot( r, d )
+!
+         p = 1
+         d1d2_pow_p = d1d2
+         z_odd  = 3.0_wp * d
+         z_even = 2.0_wp * d
+         v2 = d1d2_pow_p * ( d12_sum / hypot( r, z_odd ) + 
+     $                       2.0_wp  / hypot( r, z_even ) )
+         idelay = 0
+         do
+            p = p + 1
+            d1d2_pow_p = d1d2_pow_p * d1d2
+            z_odd  = z_odd  + d2_step
+            z_even = z_even + d2_step
+            dv2 = d1d2_pow_p * ( d12_sum / hypot( r, z_odd ) + 
+     $                           2.0_wp  / hypot( r, z_even ) )
+            v2 = v2 + dv2
+            if ( abs(dv2) .le. tole * abs(v2) ) then
+               idelay = idelay + 1
+               if ( idelay .ge. 10 ) exit
+            else
+               idelay = 0
+            endif
+         enddo
+         v = v0 + v1 + v2
+         return
+      endif
+!
+!     General case z /= 0
+      v0 = 1.0_wp / hypot( r, z )
+      v1 = delta1 / hypot( r, d + z ) + 
+     $     delta2 / hypot( r, d - z ) 
+      d1d2_pow_p = 1.0_wp 
+      p = 1
+      d1d2_pow_p = d1d2_pow_p * d1d2  
+      v2 = d1d2_pow_p * ( 
+     $      delta1 / hypot( r, (2*p+1)*d + z ) + 
+     $      delta2 / hypot( r, (2*p+1)*d - z ) + 
+     $      1.0_wp / hypot( r, (2*p  )*d + z ) + 
+     $      1.0_wp / hypot( r, (2*p  )*d - z )  ) 
+      idelay = 0 
+      do
+         p = p + 1 
+         d1d2_pow_p = d1d2_pow_p * d1d2  
+         dv2 = d1d2_pow_p * ( 
+     $         delta1 / hypot( r, (2*p+1)*d + z ) + 
+     $         delta2 / hypot( r, (2*p+1)*d - z ) + 
+     $         1.0_wp / hypot( r, (2*p  )*d + z ) + 
+     $         1.0_wp / hypot( r, (2*p  )*d - z )  ) 
+         v2 = v2 + dv2 
+         if ( abs(dv2) .le. tole * abs(v2) ) then 
+            idelay = idelay + 1 
+            if ( idelay .ge. 10 ) exit 
+         else 
+            idelay = 0 
+         endif 
+      enddo 
+      v = v0 + v1 + v2 
+      return 
+      end function
+!----------------------------------------------------------------------
       end program 
 !----------------------------------------------------------------------
+!
+!
