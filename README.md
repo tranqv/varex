@@ -87,5 +87,4 @@
 !     command line running this propgram. Then the output file
 !     name will be changed accordingly, e.g., "my_case_output_v0_m0.txt".  
 !------------------------------------------------------------------------
-   ./a.exe ivf=0 m=0 nmax=11 eps1=4.5 eps2=4.5 cname="ws2"
 ```
